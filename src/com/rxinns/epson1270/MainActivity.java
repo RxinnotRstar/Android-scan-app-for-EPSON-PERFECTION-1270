@@ -547,25 +547,47 @@ public class MainActivity extends Activity {
     private void switchToOriginal() {
         if (switchingMode || scanning || !RamImageCache.INSTANCE.hasData()) return;
         switchingMode = true;
-        try {
-            previewView.enterOriginal(RamImageCache.INSTANCE.originalBytes, RamImageCache.INSTANCE.fullW, RamImageCache.INSTANCE.fullH);
-            resultInfo.setText(getString(R.string.original_only_info, RamImageCache.INSTANCE.fullW, RamImageCache.INSTANCE.fullH));
-        } catch (Exception e) {
-            log("enterOriginal error: " + e.getMessage());
-        } finally { switchingMode = false; }
+        final byte[] bytes = RamImageCache.INSTANCE.originalBytes;
+        final int fw = RamImageCache.INSTANCE.fullW, fh = RamImageCache.INSTANCE.fullH;
+        new Thread(new Runnable(){ public void run(){
+            // Bounded full-image decode from compressed original master (no giant 139MP raw allocation).
+            final Bitmap bm = decodeBytesBounded(bytes, 3200, 14000000L);
+            runOnUiThread(new Runnable(){ public void run(){
+                if (bm != null && RamImageCache.INSTANCE.hasData()) {
+                    previewView.showOriginalKeepPos(bm);
+                    resultInfo.setText(getString(R.string.original_only_info, fw, fh));
+                }
+                switchingMode = false;
+            }});
+        }}, "decode-full-master").start();
     }
 
     private void switchToThumbnail() {
         if (switchingMode || !RamImageCache.INSTANCE.hasData()) return;
         switchingMode = true;
         new Thread(new Runnable(){ public void run(){
-            final Bitmap bm = BitmapFactory.decodeByteArray(RamImageCache.INSTANCE.thumbBytes, 0, RamImageCache.INSTANCE.thumbBytes.length);
+            final byte[] tb = RamImageCache.INSTANCE.thumbBytes;
+            final Bitmap bm = (tb != null) ? BitmapFactory.decodeByteArray(tb, 0, tb.length) : null;
             runOnUiThread(new Runnable(){ public void run(){
-                previewView.showThumbnail(bm);
-                resultInfo.setText(getString(R.string.preview_lower_info, RamImageCache.INSTANCE.fullW, RamImageCache.INSTANCE.fullH));
+                if (bm != null && RamImageCache.INSTANCE.hasData()) {
+                    previewView.showThumbnailKeepPos(bm);
+                    resultInfo.setText(getString(R.string.preview_lower_info, RamImageCache.INSTANCE.fullW, RamImageCache.INSTANCE.fullH));
+                }
                 switchingMode = false;
             }});
-        }}, "to-thumb").start();
+        }}, "decode-thumb").start();
+    }
+
+    private static Bitmap decodeBytesBounded(byte[] bytes, int maxDim, long maxPixels) {
+        if (bytes == null) return null;
+        try {
+            BitmapFactory.Options bo = new BitmapFactory.Options(); bo.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bo);
+            int s = 1;
+            while ((long)(bo.outWidth / s) * (bo.outHeight / s) > maxPixels || bo.outWidth / s > maxDim) s *= 2;
+            BitmapFactory.Options o = new BitmapFactory.Options(); o.inSampleSize = s;
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
+        } catch (Throwable t) { return null; }
     }
 
     // ---------- Long-press menu: resave / share; Open external; Delete ----------

@@ -2,16 +2,10 @@ package com.rxinns.epson1270;
 
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.graphics.BitmapRegionDecoder;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Paint;
-import android.graphics.Rect;
-import android.graphics.RectF;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
@@ -21,13 +15,9 @@ import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
 
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-
 /**
- * Nearest-neighbor preview.
- * Thumbnail mode zooms in [1x..4x] fit; pushing past max triggers original-region mode.
- * Original mode decodes ONLY visible source tiles via BitmapRegionDecoder and drops back to thumbnail at min fit zoom.
+ * Nearest-neighbor preview using explicit pure scale+translate parameters (no pre/post matrix ambiguity).
+ * Bitmap swaps preserve normalized view-center (u,v) and relative zoom so position never jumps.
  */
 public class PreviewView extends View {
     public interface ZoomListener {
@@ -37,7 +27,6 @@ public class PreviewView extends View {
 
     private static final float MAX_THUMB_REL = 4.0f;
     private static final float MAX_ORIG_REL = 64.0f;
-    private static final long MAX_TILE_PIXELS = 3_000_000L;
 
     private final Paint nearestPaint = new Paint();
     private final Paint hintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -45,29 +34,22 @@ public class PreviewView extends View {
     private final Matrix matrix = new Matrix();
     private final ScaleGestureDetector scaleDetector;
     private final GestureDetector gestureDetector;
-    private final Handler uiHandler = new Handler(Looper.getMainLooper());
-    private final ExecutorService decodeExec = Executors.newSingleThreadExecutor();
 
-    private volatile Bitmap bitmap; // thumbnail bitmap in thumb mode
-    private BitmapRegionDecoder regionDecoder;
-    private Bitmap tileBitmap;
-    private Rect tileRect;
+    private volatile Bitmap bitmap;
     private boolean originalMode;
-    private int fullW, fullH;
-    private long decodeGen;
-    private boolean maxNotified;
-    private boolean fitPending = true;
+    private float scale = 1f, offX, offY;
+    private boolean hasTransform;
     private String placeholder = "预览图片";
     private int canvasColor = Color.WHITE;
-    public void setCanvasBackgroundColor(int c) { canvasColor = c; postInvalidate(); }
-    private float lastX, lastY;
     private ZoomListener listener;
+    private float lastX, lastY;
+    private boolean suppressNextPan;
 
     public PreviewView(Context ctx) { this(ctx, null); }
 
     public PreviewView(Context ctx, AttributeSet attrs) {
         super(ctx, attrs);
-        nearestPaint.setFilterBitmap(false);
+        nearestPaint.setFilterBitmap(false); // strict nearest neighbor
         nearestPaint.setDither(false);
         hintPaint.setColor(0xFFC2C9D1);
         hintPaint.setTextSize(14 * getResources().getDisplayMetrics().scaledDensity);
@@ -76,235 +58,165 @@ public class PreviewView extends View {
         layoutPaint.setTextSize(13 * getResources().getDisplayMetrics().scaledDensity);
 
         scaleDetector = new ScaleGestureDetector(ctx, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
-            @Override public boolean onScaleBegin(ScaleGestureDetector d) { return true; }
+            @Override public boolean onScaleBegin(ScaleGestureDetector d) { suppressNextPan = true; return true; }
             @Override public boolean onScale(ScaleGestureDetector d) {
                 applyScale(d.getScaleFactor(), d.getFocusX(), d.getFocusY());
+                suppressNextPan = true;
                 return true;
             }
+            @Override public void onScaleEnd(ScaleGestureDetector d) { suppressNextPan = true; }
         });
         gestureDetector = new GestureDetector(ctx, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) { return true; }
             @Override public boolean onDoubleTap(MotionEvent e) {
-                if (bitmap == null && !originalMode) return false;
+                if (bitmap == null) return false;
                 float fit = fitScale();
-                float[] v = new float[9]; matrix.getValues(v);
-                float cur = v[Matrix.MSCALE_X];
-                float target = (cur > fit * 2.5f) ? fit : fit * 2.0f; // toggle fit / 2x for inspecting
-                if (originalMode) {
-                    matrix.setScale(target, target);
-                    centerOn(e.getX(), e.getY(), target);
-                } else {
-                    matrix.setScale(target, target);
-                    centerOn(e.getX(), e.getY(), target);
-                }
-                invalidate();
-                if (originalMode) scheduleTile();
+                float target = (scale > fit * 1.8f) ? fit : fit * 2.5f;
+                float[] p = imagePointAt(e.getX(), e.getY());
+                scale = target;
+                offX = getWidth() / 2f - p[0] * scale;
+                offY = getHeight() / 2f - p[1] * scale;
+                syncMatrix(); invalidate();
                 return true;
             }
         });
     }
 
-    public void setZoomListener(ZoomListener l) { this.listener = l; }
-
-    public void refit() {
-        if (bitmap != null || originalMode) { fitMatrix(); postInvalidate(); if (originalMode) scheduleTile(); }
-    }
+    public void setZoomListener(ZoomListener l) { listener = l; }
+    public void setCanvasBackgroundColor(int c) { canvasColor = c; postInvalidate(); }
 
     private float fitScale() {
-        if (getWidth() <= 0 || getHeight() <= 0) return 1f;
-        if (originalMode && fullW > 0) return Math.min(getWidth() / (float) fullW, getHeight() / (float) fullH);
-        if (bitmap != null && bitmap.getWidth() > 0)
-            return Math.min(getWidth() / (float) bitmap.getWidth(), getHeight() / (float) bitmap.getHeight());
-        return 1f;
+        if (bitmap == null || bitmap.getWidth() == 0 || getWidth() <= 0 || getHeight() <= 0) return 1f;
+        return Math.min(getWidth() / (float) bitmap.getWidth(), getHeight() / (float) bitmap.getHeight());
     }
 
-    private float curMatrixScale() { float[] v = new float[9]; matrix.getValues(v); return v[Matrix.MSCALE_X]; }
-
-    private void fitMatrix() {
-        float s = fitScale();
-        matrix.reset();
-        matrix.setScale(s, s);
-        float bw = originalMode ? fullW : (bitmap != null ? bitmap.getWidth() : fullW);
-        float bh = originalMode ? fullH : (bitmap != null ? bitmap.getHeight() : fullH);
-        matrix.postTranslate((getWidth() - bw * s) / 2f, (getHeight() - bh * s) / 2f);
-        fitPending = false;
+    private void syncMatrix() {
+        float[] v = {scale, 0f, offX, 0f, scale, offY, 0f, 0f, 1f};
+        matrix.setValues(v);
     }
 
-    private void centerOn(float screenX, float screenY, float newScale) {
-        Matrix inv = new Matrix(); matrix.invert(inv);
-        float[] p = {screenX, screenY}; inv.mapPoints(p);
-        matrix.setScale(newScale, newScale);
-        matrix.postTranslate(getWidth() / 2f - p[0] * newScale, getHeight() / 2f - p[1] * newScale);
+    private void fitNow() {
+        scale = fitScale();
+        offX = (getWidth() - (bitmap != null ? bitmap.getWidth() : 0) * scale) / 2f;
+        offY = (getHeight() - (bitmap != null ? bitmap.getHeight() : 0) * scale) / 2f;
+        hasTransform = true;
+        syncMatrix();
+    }
+
+    private float[] imagePointAt(float sx, float sy) {
+        return new float[]{(sx - offX) / scale, (sy - offY) / scale};
+    }
+
+    /** Swap bitmap and keep the exact normalized image point currently at view center + relative zoom. */
+    private void swapPreservingPosition(Bitmap next, boolean nextOriginalMode) {
+        if (next == null) return;
+        Bitmap old = bitmap;
+        if (old == null || !hasTransform) {
+            bitmap = next; originalMode = nextOriginalMode; fitNow(); postInvalidate(); return;
+        }
+        float oldW = old.getWidth(), oldH = old.getHeight();
+        float oldFit = fitScale();
+        float rel = oldFit > 0 ? scale / oldFit : 1f;
+        float[] c = imagePointAt(getWidth() / 2f, getHeight() / 2f);
+        float u = oldW > 0 ? c[0] / oldW : 0.5f;
+        float v = oldH > 0 ? c[1] / oldH : 0.5f;
+
+        bitmap = next; originalMode = nextOriginalMode;
+        float newFit = fitScale();
+        float newScale = (nextOriginalMode && listener == null) ? Math.min(newFit * rel, newFit * 16f) : newFit * rel;
+        scale = newScale;
+        offX = getWidth() / 2f - u * next.getWidth() * scale;
+        offY = getHeight() / 2f - v * next.getHeight() * scale;
+        hasTransform = true;
+        syncMatrix();
+        postInvalidate();
+        if (old != next) old.recycle();
     }
 
     private void applyScale(float factor, float px, float py) {
-        if (bitmap == null && !originalMode) return;
+        if (bitmap == null) return;
         float fit = fitScale();
-        float curRel = curMatrixScale() / fit;
+        float curRel = scale / fit;
         float targetRel = curRel * factor;
         boolean fireMax = false;
+
         if (!originalMode) {
+            float maxAllowed = (listener == null) ? 16f : MAX_THUMB_REL;
             if (targetRel < 1.0f) targetRel = 1.0f;
-            if (targetRel >= MAX_THUMB_REL) { targetRel = MAX_THUMB_REL; if (!maxNotified) fireMax = true; }
+            if (targetRel >= maxAllowed) { targetRel = maxAllowed; if (listener != null && !maxFired) fireMax = true; }
         } else {
-            if (targetRel <= 1.02f) {
-                targetRel = 1.0f;
-                float real = (curRel > 0) ? targetRel / curRel : factor;
-                matrix.postScale(real, real, px, py);
-                matrix.setScale(fit, fit);
-                fitMatrix();
-                invalidate();
+            if (targetRel <= 1.01f) {
+                // Clamp exactly at minimum fit and notify swap back; keep position.
+                float newScale = fit;
+                float ratio = (scale > 0) ? newScale / scale : 1f;
+                offX = px - (px - offX) * ratio; offY = py - (py - offY) * ratio;
+                scale = newScale; syncMatrix(); invalidate();
                 if (listener != null) listener.onOriginalReachedMinZoom();
                 return;
             }
             if (targetRel > MAX_ORIG_REL) targetRel = MAX_ORIG_REL;
         }
-        float curAbs = curMatrixScale();
-        matrix.postScale((fit * targetRel) / curAbs, (fit * targetRel) / curAbs, px, py);
+        float newScale = fit * targetRel;
+        float ratio = (scale > 0) ? newScale / scale : factor;
+        // Exact pivot around (px,py): pure scale+translate formula, no drift.
+        offX = px - (px - offX) * ratio;
+        offY = py - (py - offY) * ratio;
+        scale = newScale;
+        syncMatrix();
         invalidate();
-        if (originalMode) scheduleTile();
-        if (fireMax && listener != null) {
-            maxNotified = true;
-            listener.onThumbReachedMaxZoom();
-        }
-        if (!originalMode && targetRel < MAX_THUMB_REL * 0.85f) maxNotified = false;
+        if (fireMax) { maxFired = true; listener.onThumbReachedMaxZoom(); }
+        if (!originalMode && targetRel < (listener != null ? MAX_THUMB_REL : 16f) * 0.8f) maxFired = false;
     }
+
+    private boolean maxFired;
+
+    private void panBy(float dx, float dy) {
+        offX += dx; offY += dy;
+        syncMatrix(); invalidate();
+    }
+
+    public void refit() { fitNow(); postInvalidate(); }
 
     public void setLiveBitmap(Bitmap b) {
         if (b == null) return;
-        boolean isNew = (bitmap != b || originalMode);
-        bitmap = b;
-        originalMode = false;
-        if (isNew || fitPending) fitMatrix();
+        boolean first = !hasTransform || bitmap != b || originalMode;
+        bitmap = b; originalMode = false;
+        if (first) fitNow();
         postInvalidate();
     }
 
-    public synchronized void showThumbnail(Bitmap thumb) {
-        cleanupOriginal();
-        bitmap = thumb;
-        fitPending = true;
-        maxNotified = false;
-        if (thumb != null && getWidth() > 0) fitMatrix();
-        postInvalidate();
+    public void showThumbnail(Bitmap b) {
+        if (b == null) return;
+        Bitmap old = bitmap;
+        bitmap = b; originalMode = false; maxFired = false;
+        fitNow(); postInvalidate();
+        if (old != null && old != b) old.recycle();
     }
 
-    public synchronized void enterOriginal(byte[] origCompressed, int fw, int fh) throws Exception {
-        if (originalMode || origCompressed == null || fw < 1 || fh < 1) return;
-        float oldScale = curMatrixScale();
-        float relZoom = oldScale / fitScale();
-        Matrix inv = new Matrix(); matrix.invert(inv);
-        float[] pThumb = {getWidth() / 2f, getHeight() / 2f}; inv.mapPoints(pThumb);
-        float oldThumbW = bitmap != null ? bitmap.getWidth() : fw;
-        float oldThumbH = bitmap != null ? bitmap.getHeight() : fh;
-        float ox = pThumb[0] * (fw / oldThumbW), oy = pThumb[1] * (fh / oldThumbH);
+    public void showThumbnailKeepPos(Bitmap b) { swapPreservingPosition(b, false); }
 
-        cleanupOriginal();
-        regionDecoder = BitmapRegionDecoder.newInstance(origCompressed, 0, origCompressed.length, false);
-        fullW = fw; fullH = fh;
-        originalMode = true;
-        /* keep thumbnail bitmap as underlay while original tiles decode */
-        float newFit = fitScale();
-        float finalScale = newFit * relZoom;
-        matrix.reset(); matrix.setScale(finalScale, finalScale);
-        matrix.postTranslate(getWidth() / 2f - ox * finalScale, getHeight() / 2f - oy * finalScale);
-        fitPending = false;
-        scheduleTile();
-        invalidate();
-    }
-
-    private void releaseTileAndDecoder() {
-        decodeGen++;
-        uiHandler.removeCallbacks(tileTask);
-        if (regionDecoder != null) { try { regionDecoder.recycle(); } catch (Exception ignored) {} regionDecoder = null; }
-        if (tileBitmap != null) { tileBitmap.recycle(); tileBitmap = null; }
-        tileRect = null;
-    }
-
-    private void cleanupOriginal() { releaseTileAndDecoder(); originalMode = false; }
-
-    private final Runnable tileTask = new Runnable() { public void run() { enqueueTileDecode(); } };
-
-    public void scheduleTile() {
-        uiHandler.removeCallbacks(tileTask);
-        uiHandler.postDelayed(tileTask, 110);
-    }
-
-    private void enqueueTileDecode() {
-        if (!originalMode || regionDecoder == null || getWidth() == 0) return;
-        final long myGen = ++decodeGen;
-        final BitmapRegionDecoder dec = regionDecoder;
-        Matrix inv = new Matrix(); matrix.invert(inv);
-        RectF rf = new RectF(0, 0, getWidth(), getHeight());
-        inv.mapRect(rf);
-        final int l = Math.max(0, (int) Math.floor(rf.left));
-        final int t = Math.max(0, (int) Math.floor(rf.top));
-        final int r = Math.min(fullW, (int) Math.ceil(rf.right));
-        final int b = Math.min(fullH, (int) Math.ceil(rf.bottom));
-        if (r <= l || b <= t) return;
-        int sample = 1;
-        while (((double)(r - l) / sample) * ((double)(b - t) / sample) > MAX_TILE_PIXELS) sample *= 2;
-        final int finalSample = sample;
-        final Rect rect = new Rect(l, t, r, b);
-        decodeExec.execute(new Runnable() { public void run() {
-            Bitmap out = null;
-            try {
-                BitmapFactory.Options o = new BitmapFactory.Options();
-                o.inSampleSize = finalSample;
-                synchronized (dec) {
-                    if (originalMode && myGen == decodeGen) out = dec.decodeRegion(rect, o);
-                }
-            } catch (Throwable err) {
-                android.util.Log.e("EPS1270_FS", "decodeRegion failed rect=" + rect + " sample=" + finalSample + " err=" + err);
-            }
-            if (out == null) { android.util.Log.e("EPS1270_FS", "decodeRegion returned null rect=" + rect + " sample=" + finalSample); return; }
-            final Bitmap fb = out;
-            uiHandler.post(new Runnable() { public void run() {
-                if (!originalMode || myGen != decodeGen) { fb.recycle(); return; }
-                Bitmap old = tileBitmap;
-                tileBitmap = fb;
-                tileRect = rect;
-                if (old != null) old.recycle();
-                invalidate();
-            }});
-        }});
-    }
-
-    public void releaseAllVisuals() {
-        cleanupOriginal();
-        if (bitmap != null) { bitmap.recycle(); bitmap = null; }
-    }
+    public void showOriginalKeepPos(Bitmap b) { swapPreservingPosition(b, true); }
 
     public void showPlaceholder(String text) {
-        synchronized (this) { cleanupOriginal(); if (bitmap != null) { bitmap.recycle(); bitmap = null; } }
+        Bitmap old = bitmap;
+        bitmap = null; originalMode = false; hasTransform = false; maxFired = false;
         placeholder = (text == null || text.length() == 0) ? "预览图片" : text;
-        fitPending = true;
         postInvalidate();
+        if (old != null) old.recycle();
     }
 
-    public boolean hasImage() { return originalMode || bitmap != null; }
+    public void releaseAllVisuals() { showPlaceholder(placeholder); }
+    public boolean hasImage() { return bitmap != null; }
 
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        if (fitPending && (bitmap != null || originalMode)) fitMatrix();
-        if (originalMode) scheduleTile();
+        if (bitmap != null && (!hasTransform || w != oldw || h != oldh)) fitNow();
     }
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         canvas.drawColor(canvasColor);
-        if (originalMode) {
-            if (bitmap != null) {
-                android.graphics.RectF fullDst = new android.graphics.RectF();
-                matrix.mapRect(fullDst, new android.graphics.RectF(0, 0, fullW, fullH));
-                canvas.drawBitmap(bitmap, null, fullDst, nearestPaint);
-            }
-            if (tileBitmap != null && tileRect != null) {
-                android.graphics.RectF dst = new android.graphics.RectF();
-                matrix.mapRect(dst, new android.graphics.RectF(tileRect));
-                canvas.drawBitmap(tileBitmap, tileRect, dst, nearestPaint);
-            }
-            return;
-        } else if (bitmap != null) {
+        if (bitmap != null) {
             canvas.drawBitmap(bitmap, matrix, nearestPaint);
             return;
         }
@@ -326,29 +238,48 @@ public class PreviewView extends View {
     @Override public boolean onTouchEvent(MotionEvent e) {
         scaleDetector.onTouchEvent(e);
         gestureDetector.onTouchEvent(e);
-        if (!hasImage()) return true;
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                lastX = e.getX(); lastY = e.getY();
-                if (!originalMode) maxNotified = false;
+                lastX = e.getX(); lastY = e.getY(); suppressNextPan = false;
+                break;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                // Second finger touches: never apply single-finger pan from stale baseline.
+                lastX = e.getX(e.getActionIndex()); lastY = e.getY(e.getActionIndex());
+                suppressNextPan = true;
+                break;
+            case MotionEvent.ACTION_POINTER_UP:
+                // One finger lifts: baseline moves to a REMAINING finger, and skip one pan delta so no teleport.
+                int liftIdx = e.getActionIndex();
+                int remainIdx = (liftIdx == 0) ? 1 : 0;
+                if (remainIdx < e.getPointerCount()) {
+                    lastX = e.getX(remainIdx); lastY = e.getY(remainIdx);
+                }
+                suppressNextPan = true;
                 break;
             case MotionEvent.ACTION_MOVE:
-                if (!scaleDetector.isInProgress() && e.getPointerCount() == 1) {
-                    float dx = e.getX() - lastX, dy = e.getY() - lastY;
-                    if (Math.abs(dx) > 0.5f || Math.abs(dy) > 0.5f) {
-                        matrix.postTranslate(dx, dy);
-                        invalidate();
-                        if (originalMode) scheduleTile();
+                if (e.getPointerCount() == 1) {
+                    float x = e.getX(0), y = e.getY(0);
+                    if (suppressNextPan || scaleDetector.isInProgress()) {
+                        lastX = x; lastY = y; suppressNextPan = false;
+                    } else if (bitmap != null) {
+                        float dx = x - lastX, dy = y - lastY;
+                        lastX = x; lastY = y;
+                        if (Math.abs(dx) > 0.2f || Math.abs(dy) > 0.2f) panBy(dx, dy);
                     }
+                } else {
+                    suppressNextPan = true;
                 }
-                lastX = e.getX(); lastY = e.getY();
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                suppressNextPan = false;
                 break;
         }
         return true;
     }
 
     @Override public boolean onGenericMotionEvent(MotionEvent e) {
-        if (e.getAction() == MotionEvent.ACTION_SCROLL && hasImage()) {
+        if (e.getAction() == MotionEvent.ACTION_SCROLL && bitmap != null) {
             float axis = e.getAxisValue(MotionEvent.AXIS_VSCROLL);
             if (axis != 0f) { applyScale((float) Math.pow(1.2, axis), e.getX(), e.getY()); return true; }
         }
