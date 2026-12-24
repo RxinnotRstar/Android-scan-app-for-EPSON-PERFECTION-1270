@@ -99,10 +99,20 @@
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:visibility="gone" />
 
-        <com.rxinns.epson1270.PreviewView
-            android:id="@+id/previewImage"
+        <FrameLayout
             android:layout_width="match_parent" android:layout_height="205dp"
-            android:layout_marginTop="8dp" android:background="#FFFFFF" />
+            android:layout_marginTop="8dp" android:background="#FFFFFF">
+            <com.rxinns.epson1270.PreviewView
+                android:id="@+id/previewImage"
+                android:layout_width="match_parent" android:layout_height="match_parent" />
+            <ImageButton android:id="@+id/btnFullscreen"
+                android:layout_width="34dp" android:layout_height="34dp"
+                android:layout_gravity="top|end" android:layout_margin="6dp"
+                android:padding="6dp" android:scaleType="fitCenter"
+                android:src="@drawable/ic_fullscreen"
+                android:background="#CCFFFFFF"
+                android:contentDescription="@string/fullscreen_btn_desc" />
+        </FrameLayout>
 
         <TextView android:id="@+id/resultInfo"
             android:layout_width="match_parent" android:layout_height="wrap_content"

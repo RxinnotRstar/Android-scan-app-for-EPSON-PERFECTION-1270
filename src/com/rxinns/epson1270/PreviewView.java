@@ -104,6 +104,10 @@ public class PreviewView extends View {
 
     public void setZoomListener(ZoomListener l) { this.listener = l; }
 
+    public void refit() {
+        if (bitmap != null || originalMode) { fitMatrix(); postInvalidate(); if (originalMode) scheduleTile(); }
+    }
+
     private float fitScale() {
         if (getWidth() <= 0 || getHeight() <= 0) return 1f;
         if (originalMode && fullW > 0) return Math.min(getWidth() / (float) fullW, getHeight() / (float) fullH);

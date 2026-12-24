@@ -25,6 +25,7 @@ import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.Spinner;
@@ -61,6 +62,7 @@ public class MainActivity extends Activity {
     private ProgressBar progress;
     private PreviewView previewView;
     private Button btnDetect, btnReconnect, btnScan, btnCancel, btnOpen, btnDelete;
+    private ImageButton btnFullscreen;
 
     private UsbManager um;
     private UsbDeviceConnection connection;
@@ -130,6 +132,11 @@ public class MainActivity extends Activity {
         btnCancel = findViewById(R.id.btnCancel);
         btnOpen = findViewById(R.id.btnOpen);
         btnDelete = findViewById(R.id.btnDelete);
+        btnFullscreen = findViewById(R.id.btnFullscreen);
+        btnFullscreen.setOnClickListener(new View.OnClickListener(){ public void onClick(View v){
+            if (!RamImageCache.INSTANCE.hasData()) { toast(getString(R.string.fullscreen_no_image)); return; }
+            startActivity(new Intent(MainActivity.this, FullScreenPreviewActivity.class));
+        }});
 
         spRes.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
                 new String[]{"75", "150", "300", "600", "1200"}));
@@ -219,6 +226,7 @@ public class MainActivity extends Activity {
             btnOpen.setEnabled(!scanning && hasData && !RamImageCache.INSTANCE.deletedUiState);
             btnOpen.setText(RamImageCache.INSTANCE.deletedUiState ? getString(R.string.original_deleted_btn) : getString(R.string.btn_open_external));
             btnDelete.setEnabled(!scanning && hasData);
+            if (btnFullscreen != null) btnFullscreen.setEnabled(hasData);
             spRes.setEnabled(idle);
             spMode.setEnabled(idle);
             spFmt.setEnabled(idle);

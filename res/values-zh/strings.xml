@@ -61,4 +61,7 @@
         <item>50% JPG</item>
         <item>20% JPG</item>
     </string-array>
+    <string name="fullscreen_back_hint">已进入全屏预览，按下返回键退出全屏模式</string>
+    <string name="fullscreen_btn_desc">全屏预览图片</string>
+    <string name="fullscreen_no_image">当前没有可预览的图片</string>
 </resources>
