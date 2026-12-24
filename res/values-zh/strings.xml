@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SCAN APP FOR EPSON PERF 1270</string>
+    <string name="language_word">语言</string>
+    <string name="label_dpi">DPI</string>
+    <string name="label_color">色彩</string>
+    <string name="label_format">格式</string>
+    <string name="size_title">长宽（最大210×297mm）</string>
+    <string name="btn_detect">检测设备</string>
+    <string name="btn_reconnect">重连 USB</string>
+    <string name="btn_scan">开始扫描</string>
+    <string name="btn_stop">停止</string>
+    <string name="btn_open_external">用其他应用查看原图</string>
+    <string name="original_deleted_btn">原图已删除</string>
+    <string name="btn_delete">删除</string>
+    <string name="menu_resave">重新保存原图</string>
+    <string name="menu_share">分享原图</string>
+    <string name="share_title">分享原图</string>
+    <string name="view_title">查看原图</string>
+
+    <string name="preview_placeholder">预览图片</string>
+    <string name="preview_loading_orig">正在载入原图分块…</string>
+    <string name="preview_lower_info">当前展示为低分辨率预览图（非原图） · 原图 %1$d × %2$d 像素</string>
+    <string name="original_only_info">原图 %1$d × %2$d 像素</string>
+
+    <string name="st_default">免 Root · USB Host 就绪</string>
+    <string name="st_preparing_env">正在准备扫描环境…</string>
+    <string name="st_env_fail">扫描环境准备失败</string>
+    <string name="st_no_device">未检测到 Epson 扫描仪（插回后点检测设备）</string>
+    <string name="st_need_perm">正在请求 USB 系统授权…</string>
+    <string name="st_open_ready">设备已授权并打开（普通 App 身份持有 fd）</string>
+    <string name="st_open_fail">USB 打开失败，请点「重连 USB」</string>
+    <string name="st_reconnecting">正在重连 USB…</string>
+    <string name="st_req_perm">正在请求 USB 系统授权…</string>
+    <string name="st_scanning">正在预热与扫描…</string>
+    <string name="st_live_progress">实时扫描中 · 已传回 %1$d/%2$d 行（%3$d%%）</string>
+    <string name="st_encoding">像素已收完，正在编码保存…</string>
+    <string name="st_done">完成：已保存到相册 / Pictures / EPSON PERFECTION 1270</string>
+    <string name="st_resaved">已重新保存原图到 Pictures</string>
+    <string name="st_deleted">已从内存和硬盘清除本次扫描结果</string>
+    <string name="st_stopping">正在停止扫描…</string>
+    <string name="st_not_done">未完成：%1$s</string>
+    <string name="st_perm_denied">USB 授权未允许</string>
+
+    <string name="ph_no_device">未检测到扫描仪 04b8:0120</string>
+    <string name="ph_perm_denied">USB 授权未允许</string>
+    <string name="ph_open_fail">打开 USB 设备失败</string>
+    <string name="ph_width_err">宽度需在 1–210 mm 之间</string>
+    <string name="ph_height_err">高度需在 1–297 mm 之间</string>
+
+    <string name="toast_width">宽度范围 1 至 210 mm</string>
+    <string name="toast_height">高度范围 1 至 297 mm</string>
+    <string name="toast_connect">请先连接扫描仪</string>
+    <string name="toast_no_app">没有可打开该图片的应用</string>
+
+    <string-array name="format_entries">
+        <item>PNG（原始数据）</item>
+        <item>100% JPG（300 DPI 以下推荐）</item>
+        <item>95% JPG（600 DPI 推荐）</item>
+        <item>80% JPG（1200 DPI 推荐）</item>
+        <item>50% JPG</item>
+        <item>20% JPG</item>
+    </string-array>
+</resources>

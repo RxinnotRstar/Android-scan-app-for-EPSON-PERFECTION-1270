@@ -1,0 +1,9 @@
+/build/
+/dist/
+/keystore.properties
+*.keystore
+*.jks
+*.kspass
+*.iml
+.idea/
+.DS_Store

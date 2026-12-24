@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SCAN APP FOR EPSON PERF 1270</string>
+    <string name="language_word">Language</string>
+    <string name="label_dpi">DPI</string>
+    <string name="label_color">Color</string>
+    <string name="label_format">Format</string>
+    <string name="size_title">Size (max 210×297mm)</string>
+    <string name="btn_detect">Detect device</string>
+    <string name="btn_reconnect">Reconnect USB</string>
+    <string name="btn_scan">Start scan</string>
+    <string name="btn_stop">Stop</string>
+    <string name="btn_open_external">Open in other app</string>
+    <string name="original_deleted_btn">Original deleted</string>
+    <string name="btn_delete">Delete</string>
+    <string name="menu_resave">Save original again</string>
+    <string name="menu_share">Share original</string>
+    <string name="share_title">Share original</string>
+    <string name="view_title">View original</string>
+
+    <string name="preview_placeholder">Preview image</string>
+    <string name="preview_loading_orig">Loading original tiles…</string>
+    <string name="preview_lower_info">Preview (lower resolution, not original) · Original %1$d × %2$d px</string>
+    <string name="original_only_info">Original %1$d × %2$d px</string>
+
+    <string name="st_default">Ready · USB Host (no root)</string>
+    <string name="st_preparing_env">Preparing scan environment…</string>
+    <string name="st_env_fail">Scan environment setup failed</string>
+    <string name="st_no_device">Epson scanner not detected (reconnect and tap Detect)</string>
+    <string name="st_need_perm">Requesting USB permission…</string>
+    <string name="st_open_ready">Device authorized and open (held by app UID, no root)</string>
+    <string name="st_open_fail">Failed to open USB device (tap Reconnect USB)</string>
+    <string name="st_reconnecting">Reconnecting USB…</string>
+    <string name="st_req_perm">Requesting USB permission…</string>
+    <string name="st_scanning">Warming up / scanning…</string>
+    <string name="st_live_progress">Scanning live · received %1$d/%2$d rows (%3$d%%)</string>
+    <string name="st_encoding">Pixel stream received; encoding image…</string>
+    <string name="st_done">Saved to Pictures / EPSON PERFECTION 1270</string>
+    <string name="st_resaved">Original saved again to Pictures</string>
+    <string name="st_deleted">Current scan result cleared from RAM and disk</string>
+    <string name="st_stopping">Stopping scan…</string>
+    <string name="st_not_done">Incomplete: %1$s</string>
+    <string name="st_perm_denied">USB permission denied</string>
+
+    <string name="ph_no_device">Scanner 04b8:0120 not detected</string>
+    <string name="ph_perm_denied">USB permission not granted</string>
+    <string name="ph_open_fail">Failed to open USB device</string>
+    <string name="ph_width_err">Width must be 1–210 mm</string>
+    <string name="ph_height_err">Height must be 1–297 mm</string>
+
+    <string name="toast_width">Width range: 1 to 210 mm</string>
+    <string name="toast_height">Height range: 1 to 297 mm</string>
+    <string name="toast_connect">Connect scanner first</string>
+    <string name="toast_no_app">No app can open this image</string>
+
+    <string-array name="format_entries">
+        <item>PNG (raw data)</item>
+        <item>100% JPG (recommended below 300 DPI)</item>
+        <item>95% JPG (600 DPI recommended)</item>
+        <item>80% JPG (1200 DPI recommended)</item>
+        <item>50% JPG</item>
+        <item>20% JPG</item>
+    </string-array>
+</resources>
