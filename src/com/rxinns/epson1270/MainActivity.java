@@ -80,18 +80,7 @@ public class MainActivity extends Activity {
     private volatile boolean loggedHalf;
 
     @Override protected void attachBaseContext(Context newBase) {
-        String mode = newBase.getSharedPreferences("ui_prefs", Context.MODE_PRIVATE).getString("ui_lang", "auto");
-        Locale loc;
-        if ("zh".equals(mode)) loc = Locale.SIMPLIFIED_CHINESE;
-        else if ("en".equals(mode)) loc = Locale.ENGLISH;
-        else {
-            Configuration c = newBase.getResources().getConfiguration();
-            Locale sys = Build.VERSION.SDK_INT >= 24 ? (c.getLocales().isEmpty() ? null : c.getLocales().get(0)) : c.locale;
-            loc = (sys != null && "zh".equals(sys.getLanguage())) ? Locale.SIMPLIFIED_CHINESE : Locale.ENGLISH;
-        }
-        Configuration nc = new Configuration(newBase.getResources().getConfiguration());
-        nc.setLocale(loc);
-        super.attachBaseContext(newBase.createConfigurationContext(nc));
+        super.attachBaseContext(LocaleUtil.wrap(newBase));
     }
 
     private final BroadcastReceiver permReceiver = new BroadcastReceiver() {
@@ -277,7 +266,8 @@ public class MainActivity extends Activity {
 
     private void showTopMenu(View anchor) {
         PopupMenu pm = new PopupMenu(this, anchor);
-        String itemText = getString(R.string.language_word) + " / Language";
+        String cur = getResources().getConfiguration().getLocales().get(0).getLanguage();
+        String itemText = "zh".equals(cur) ? (getString(R.string.language_word) + " / Language") : "Language";
         pm.getMenu().add(0, 100, 0, itemText);
         pm.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
             @Override public boolean onMenuItemClick(MenuItem item) {

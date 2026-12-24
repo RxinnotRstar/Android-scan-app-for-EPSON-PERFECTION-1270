@@ -292,9 +292,9 @@ public class PreviewView extends View {
         canvas.drawColor(canvasColor);
         if (originalMode) {
             if (tileBitmap != null && tileRect != null) {
-                Matrix dm = new Matrix(matrix);
-                dm.preTranslate(-tileRect.left, -tileRect.top);
-                canvas.drawBitmap(tileBitmap, dm, nearestPaint);
+                android.graphics.RectF dst = new android.graphics.RectF();
+                matrix.mapRect(dst, new android.graphics.RectF(tileRect));
+                canvas.drawBitmap(tileBitmap, tileRect, dst, nearestPaint);
                 return;
             }
             return;

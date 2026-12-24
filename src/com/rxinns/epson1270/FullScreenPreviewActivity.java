@@ -1,6 +1,7 @@
 package com.rxinns.epson1270;
 
 import android.app.Activity;
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Build;
@@ -18,6 +19,10 @@ public class FullScreenPreviewActivity extends Activity {
     private PreviewView previewView;
     private FrameLayout safeContainer;
     private Bitmap tempThumb;
+
+    @Override protected void attachBaseContext(Context newBase) {
+        super.attachBaseContext(LocaleUtil.wrap(newBase));
+    }
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
