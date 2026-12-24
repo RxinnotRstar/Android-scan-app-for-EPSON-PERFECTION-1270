@@ -202,7 +202,7 @@ public class PreviewView extends View {
         regionDecoder = BitmapRegionDecoder.newInstance(origCompressed, 0, origCompressed.length, false);
         fullW = fw; fullH = fh;
         originalMode = true;
-        if (bitmap != null) { bitmap.recycle(); bitmap = null; }
+        /* keep thumbnail bitmap as underlay while original tiles decode */
         float newFit = fitScale();
         float finalScale = newFit * relZoom;
         matrix.reset(); matrix.setScale(finalScale, finalScale);
@@ -253,8 +253,10 @@ public class PreviewView extends View {
                 synchronized (dec) {
                     if (originalMode && myGen == decodeGen) out = dec.decodeRegion(rect, o);
                 }
-            } catch (Throwable ignored) {}
-            if (out == null) return;
+            } catch (Throwable err) {
+                android.util.Log.e("EPS1270_FS", "decodeRegion failed rect=" + rect + " sample=" + finalSample + " err=" + err);
+            }
+            if (out == null) { android.util.Log.e("EPS1270_FS", "decodeRegion returned null rect=" + rect + " sample=" + finalSample); return; }
             final Bitmap fb = out;
             uiHandler.post(new Runnable() { public void run() {
                 if (!originalMode || myGen != decodeGen) { fb.recycle(); return; }
@@ -291,11 +293,15 @@ public class PreviewView extends View {
         super.onDraw(canvas);
         canvas.drawColor(canvasColor);
         if (originalMode) {
+            if (bitmap != null) {
+                android.graphics.RectF fullDst = new android.graphics.RectF();
+                matrix.mapRect(fullDst, new android.graphics.RectF(0, 0, fullW, fullH));
+                canvas.drawBitmap(bitmap, null, fullDst, nearestPaint);
+            }
             if (tileBitmap != null && tileRect != null) {
                 android.graphics.RectF dst = new android.graphics.RectF();
                 matrix.mapRect(dst, new android.graphics.RectF(tileRect));
                 canvas.drawBitmap(tileBitmap, tileRect, dst, nearestPaint);
-                return;
             }
             return;
         } else if (bitmap != null) {
