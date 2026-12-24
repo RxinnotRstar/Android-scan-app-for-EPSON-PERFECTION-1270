@@ -19,9 +19,6 @@
     <string name="view_title">View original</string>
 
     <string name="preview_placeholder">Preview image</string>
-    <string name="preview_loading_orig">Loading original tiles…</string>
-    <string name="preview_lower_info">Preview (lower resolution, not original) · Original %1$d × %2$d px</string>
-    <string name="original_only_info">Original %1$d × %2$d px</string>
 
     <string name="st_default">Ready · USB Host (no root)</string>
     <string name="st_preparing_env">Preparing scan environment…</string>

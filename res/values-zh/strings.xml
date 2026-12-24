@@ -19,9 +19,6 @@
     <string name="view_title">查看原图</string>
 
     <string name="preview_placeholder">预览图片</string>
-    <string name="preview_loading_orig">正在载入原图分块…</string>
-    <string name="preview_lower_info">当前展示为低分辨率预览图（非原图） · 原图 %1$d × %2$d 像素</string>
-    <string name="original_only_info">原图 %1$d × %2$d 像素</string>
 
     <string name="st_default">免 Root · USB Host 就绪</string>
     <string name="st_preparing_env">正在准备扫描环境…</string>

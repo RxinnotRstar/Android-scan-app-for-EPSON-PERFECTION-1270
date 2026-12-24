@@ -26,7 +26,6 @@ public class LivePnmPreview {
     private Bitmap bm;
     private int tw, th, drawnTargetRows;
     private boolean everNotified;
-    private boolean everHalfLogged;
 
     public LivePnmPreview(File file, Listener l) { this.file = file; this.listener = l; }
 
@@ -147,7 +146,6 @@ public class LivePnmPreview {
             listener.onLiveBitmap(bm);
             boolean first = !everNotified;
             everNotified = true;
-            if (completeRows * 2 >= hdr.h) everHalfLogged = true;
             listener.onProgress((int) completeRows, hdr.h, first);
         }
     }

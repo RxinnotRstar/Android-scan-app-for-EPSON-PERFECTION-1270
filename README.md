@@ -1,80 +1,111 @@
 # SCAN APP FOR EPSON PERF 1270
 
-面向 **Epson Perfection 1270** 的安卓免 Root USB 扫描 App（包名 `com.rxinns.epson1270`）。
+一款专为 **Epson Perfection 1270**（USB `04b8:0120`）打造的安卓原生 USB 扫描仪应用。支持普通用户免 Root 使用，并针对该机在 1200 DPI 下的硬件梳齿伪影、几何偏差和彩条问题做了底层驱动修复。
 
-- 纯 Android `UsbManager` 授权拿 fd，通过 Unix socket **`SCM_RIGHTS`** 传给沙盒内的 `scanimage`。
-- **不依赖 Root、不需要 `su`、不需要 SELinux permissive、不用 LD_PRELOAD**。
-- SANE `snapscan` 驱动补丁：跳过 libudev 热插拔 netlink（`LIBUSB_OPTION_NO_DEVICE_DISCOVERY`，修复严格 Enforcing 下 `libusb_init=-99`），用 `libusb_wrap_sys_device` 接管已授权的 fd，并内置双排 CCD 行对齐与几何修正（根治 1200 DPI 梳齿与几何偏差）。
+- **作者**：Rxinns、【AI】Kimi
+- **包名**：`com.rxinns.epson1270`
+- **当前正式版本**：`v1.0.0`（`versionName 1.0.0` / `versionCode 4`）
+- **运行要求**：Android 9（API 28）及以上，支持 USB Host 的设备，Epson Perfection 1270 扫描仪。已在 Android 13（MIUI 14）真机上以 **SELinux 严格 Enforcing** 验证。
 
-## 主要功能
+## 直接下载安装
 
-- **实时边扫边显示**：扫描阶段先输出裸行 PNM 流，`LivePnmPreview` 随写随读已落盘的完整扫描行画入缩略预览；扫完再由内置 `pnm2img`（基于 `libjpeg`/`libpng`）流式转码成目标格式，内存只占一行像素。
-- **近邻缩放预览**：双指捏合、鼠标滚轮缩放均关闭插值过滤（`setFilterBitmap(false)`），方便看原像素；支持单指拖动、双击切换。
-- **高低清自动切换与省内存**：
-  - 常驻 RAM 的只有**压缩字节数组**（压缩缩略图 + 压缩全尺寸原图），不常驻全尺寸未解压大图。
-  - 缩略图最多放大到 4 倍适应倍率，越过上限自动切到原图模式，底部“非原图”提示文字同步消失；原图模式用 `BitmapRegionDecoder` 只解码可视区域分块（约 3MP 上限）。
-  - 原图缩回最小适应倍率时自动释放分块解码器和临时像素块，重新载入压缩缓存的缩略图。
-- **长按预览图菜单**：重新保存原图、分享原图（当磁盘副本已不存在时会先用 RAM 里的压缩原图字节重建一份再分享）。
-- **一键删除**：清除 RAM 内的压缩缓存/解码器，并删除本次扫描写入相册的所有结果（包括重新保存产生的副本）与临时文件。
-- **保存位置与命名**：`内部存储/Pictures/EPSON PERFECTION 1270/SCAN-yyyyMMdd-HHmmss.jpg`（PNG 则为 `.png`）。
-- **输出格式**：PNG（无损原始数据）、100% JPG、95% JPG、80% JPG、50% JPG、20% JPG（JPEG 由 `pnm2img` 编码；100%/95% 使用 4:4:4 无色度抽样）。
-- **i18n 与顶部菜单**：自动检测设备语言，中文设备用中文，未知/其他语言默认英语；右上角 `⋮` 菜单内的语言项文案为 `{当前语言的“语言”} / Language`（中文显示 `语言 / Language`），点击在中英间切换。
-- **状态卡片变色**：就绪蓝、扫描/编码琥珀黄、成功绿、异常/未检测到红；设备 USB 路径合并显示在状态卡内。
-- **按钮状态**：扫描中禁用参数修改、检测、重连与删除，仅保留停止与查看既有结果；无数据时删除/查看不可用。
+前往本仓库的 **Releases** 页面下载最新正式版 APK（发布附件附带 SHA-256 校验值）。应用使用发布密钥签名，安装后打开点击「检测设备」，在系统弹窗中允许 USB 访问即可使用。
 
-## 一键编译（拉下来即可编）
+使用前建议关闭正在占用扫描仪的其他扫描软件（例如电脑端 chroot 或 Termux 里的 NAPS2 / `scanimage` 后台），避免 USB 会话争抢。本 App 不需要 Root 授权，也不需要给第三方 App 设置 SELinux permissive。
 
-仓库自带精简好的 `assets/rootfs.tar.gz`（内含打过补丁的 `libsane-snapscan`、固件 `esfw3e.bin`、`scanimage`、`usbfd_exec`、`pnm2img`），因此日常改 Java/XML **不需要重新编译 SANE**。
+## 核心亮点
 
-环境要求：Linux（已在 Ubuntu ARM64 实测；x86_64 桌面可自备 SDK build-tools）、`javac`、`zip`、`keytool`、`bash`，以及 Android SDK（含 `build-tools` 和 `platforms/android-34`）。本机默认 SDK 路径 `/workspace/Android_build_tools/sdk`，也可通过环境变量指定：
+### 1. 底层修复的 SANE snapscan 驱动
+
+- **免 Root USB 桥接**：App 通过 Android 官方 `UsbManager` 弹窗获取权限和设备 fd，用 Unix socket 的 **`SCM_RIGHTS`** 把 fd 传给沙盒内的 `scanimage`。
+- **绕开 libudev 权限死结**：标准 libusb 初始化时会启动 udev 热插拔监控，在严格 Enforcing 下被 SELinux 拒绝导致 `libusb_init` 返回 `-99`。本项目使用 `LIBUSB_OPTION_NO_DEVICE_DISCOVERY` 跳过该步骤，并用 `libusb_wrap_sys_device` 直接接管系统已授权的 fd。
+- **1200 DPI 梳齿根治**：Epson 1270 在 1200 档使用两排物理错开约 84.7 微米的 CCD 感光行交错输出，固件未做行对齐，造成锐利边缘奇偶列错 4 行的栅栏状梳齿。驱动内置 `StaggerAligner` 对齐奇偶行，600 DPI 不受影响。上游 SANE MR 见：[sane-project/backends!1147](https://gitlab.com/sane-project/backends/-/merge_requests/1147)。
+- **几何、校准与幅面修复**：修正位置坐标比例错误（请求面积不再放大 4/3）、默认关闭会产生竖纹的白校准、放开 `Flatbed` source 参数，横向扫描宽度上限按实测安全值设定。
+
+### 2. 实时流式预览与近邻缩放
+
+- **边扫边看**：扫描时先输出裸行 PNM 流，`LivePnmPreview` 随写随读已落盘的完整扫描行并即时画入预览。开始扫描后经过预热/校准，上方已经扫出的部分会不断向下增长；下方蓝色/琥珀色状态卡同步显示行数进度百分比。
+- **无插值近邻缩放**：`PreviewView` 设置 `setFilterBitmap(false)`，双指捏合、鼠标滚轮缩放均保持硬边像素，方便检查扫描网点与梳齿。支持单指拖动、双击切换视图，并处理了双指抬手防瞬移。
+
+### 3. 省内存的高低清切换
+
+- **RAM 中只常驻压缩数据**：内存缓存保存两份**压缩字节数组**（压缩缩略图 + 压缩全尺寸原图），不常驻两张未解压的超大 Bitmap。
+- 下方尺寸栏固定显示**原图真实宽高**，格式为 `原图宽 × 原图高 像素（预览尺寸：xx%）`：百分比是缩略图相对原图的线性尺寸比例，切到原图后显示 `100%`。
+- 缩略图放大超过上限（4 倍适应倍率）后，后台从压缩原图主数据解码完整全幅原图（限制最大像素量保护低内存设备），替换时保持屏幕中心在图中的相对坐标和缩放比例，画面中心不跳动；原图缩回最小倍率时自动切回缓存缩略图。
+
+### 4. 全屏沉浸预览（适配刘海/挖孔屏）
+
+- 预览框右上角的小四角图标进入黑底全屏预览。全屏页从原图压缩主数据解码**完整幅面**图像（不做局部裁切），解码期间屏幕正中显示「正在加载完整原图…」。
+- 使用 `WindowInsetsController` 隐藏系统栏实现沉浸模式，同时按 `DisplayCutout` 安全区给图像容器加内边距：背景纯黑延伸进刘海区域，扫描图像本身不会被挖孔挡住。
+- 进入全屏立即弹出 Toast 提示按返回键退出；按系统返回键退回主界面。
+
+### 5. 保存、分享与一键清理
+
+- **保存位置**：内部存储 `Pictures/EPSON PERFECTION 1270/`。
+- **文件命名**：`SCAN-yyyyMMdd-HHmmss.jpg`（PNG 格式为 `.png`），自动写入系统媒体库。
+- **6 种输出格式**：
+  - `PNG（原始数据）`：无损编码；
+  - `100% JPG（300 DPI 以下推荐）`、`95% JPG（600 DPI 推荐）`：采用 4:4:4 无色度抽样保证细字与边缘颜色；
+  - `80% JPG（1200 DPI 推荐）`（默认）、`50% JPG`、`20% JPG`。
+  - 扫描中途先走无损 PNM 传输保证实时预览准确，扫完后由内置流式转码工具按所选质量输出最终文件。
+- **长按预览图菜单**：提供「重新保存原图」和「分享原图」。若磁盘文件已被外部删除，会用 RAM 里的压缩原图字节重建一份再保存或分享。
+- **外部删除感知与一键删除**：每次切回 App（`onResume`）都会检查主扫描文件是否被外部工具删除；若已删除或按下「删除」按钮清理后，「用其他应用查看原图」按钮禁用并变为 **「原图已删除」**。按下「删除」会一并清空 RAM 缓存、预览与本次扫描写入相册的所有副本（含重新保存产生的副本）和临时文件。
+
+### 6. i18n 与细节界面
+
+- 自动检测设备语言：中文系统使用中文，其他或未知语言默认回退英语。
+- 标题栏右上角 `⋮` 菜单内置语言项：中文显示 `语言 / Language`，英文显示 `Language`；点击在中英文之间切换，切换后预览缓存仍保留。
+- 界面首屏无需滚动即可看到「查看原图 / 删除」按钮与最近 6 行日志（完整日志实时写入 App 私有目录 `files/app_debug.log` 方便排错）。
+- 状态卡按状况变色：就绪蓝、扫描/编码琥珀黄、完成绿、异常或未检测到红；设备 USB 路径合并显示在状态卡内。
+- 参数输入具备明确的启用/禁用状态：扫描中锁定 DPI、色彩、格式与长宽输入，并禁用检测、重连和删除，只保留「停止」。
+
+## 编译与仓库自包含说明
+
+仓库自带已精简并打好补丁的 `assets/rootfs.tar.gz`（约 17MB，含 `scanimage`、补丁版 `libsane-snapscan.so`、固件 `esfw3e.bin`、桥接启动器 `usbfd_exec` 和转码工具 `pnm2img`）以及 proot 二进制，日常改 Java / 资源文件**不需要重新编译 SANE**。
+
+环境需求：Linux、JDK（`javac`/`keytool`）、`zip`、`bash`、Android SDK（`build-tools` 和 `android-34` 平台包）。默认读取 `/workspace/Android_build_tools/sdk`，可通过环境变量覆盖：
 
 ```bash
-export ANDROID_SDK_ROOT=/path/to/sdk
+export ANDROID_SDK_ROOT=/path/to/android-sdk
 bash build.sh
 ```
 
-构建产物位于：
+输出文件：
 
 ```text
 dist/SCAN APP FOR EPSON PERF 1270.apk
 ```
 
-### 签名行为
+### 签名优先级
 
-优先级：
-1. 项目根目录（被 `.gitignore` 忽略）的 `keystore.properties`：
+1. 项目根目录自建 `keystore.properties`（已加入 `.gitignore`）：
 
    ```properties
    storeFile=/absolute/path/to/release.keystore
    keyAlias=release
-   storePassword=...
-   keyPassword=...
+   storePassword=你的密码
+   keyPassword=你的密码
    ```
 
-2. 本机工作区已有的 `rxinns-release.keystore`（如果存在）。
-3. 前两者都没有时，自动在 `build/` 下生成临时调试 keystore，保证任何机器 clone 后都能直接产出**已签名可安装**的 APK。仓库不会提交任何私钥或密码。
+2. 本机工作区默认发布密钥（如果存在）。
+3. 都没有时在 `build/` 目录自动生成临时调试密钥，保证任何环境拉下来都能编出**已签名可安装**的 APK。仓库本身绝不提交私钥和密码。
 
-## Git 提交纪律：先编译成功，再提交上传
+### 提交纪律：每次编译成功后才产生提交
 
-本仓库按维护者的要求执行严格规则：
+本仓库维护规则要求：**任何文件改动（哪怕一个字）也必须先跑过一次成功编译，才能提交上传到 GitHub**。
 
-- **只有 `build.sh` 完整跑完（编译、dex、打包、zipalign、签名、`apksigner verify`、内容核对全部通过）之后**，脚本末尾才会调用 `publish_after_build.sh`。
-- `build.sh` 使用 `set -euo pipefail`：任何编译或打包步骤失败都会立即退出，**绝不会执行 git commit 或 push**。
-- 成功构建后，会把当前所有源码改动**合并成一次提交**推送到 `origin` 当前分支；没有改动或没有配置 `origin` 时自动跳过推送。
-- 提交信息可通过 `BUILD_COMMIT_MSG="说明"` 指定；本地只想测试编译不想推送时可显式 `SKIP_PUBLISH=1 bash build.sh`。
+- `build.sh` 使用 `set -euo pipefail`，只有编译、dex、打包、对齐、签名、`apksigner verify` 和内容检查全部通过后，末尾才会执行 `publish_after_build.sh`。
+- 编译任一步失败都会立即中止，不会执行 `git commit` 或 `git push`。
+- 成功构建后，脚本把当前所有源码改动合并成一次提交推送。可用 `BUILD_COMMIT_MSG="提交说明"` 指定信息，或在普通本机测试时用 `SKIP_PUBLISH=1 bash build.sh` 仅编译不上传。
+- **RikkaHub Agent 工作区特别提示**：该 Agent 的 proot 带 `--link2symlink`，会导致工作区 proot 内的 Git 写 loose object 失败。在此环境下用 `SKIP_PUBLISH=1 bash build.sh` 跑完确认 `BUILD SUCCESS` 后，立即在**原生 chroot 或宿主 shell**（不经过 link2symlink proot）执行 `git add -A && git commit && git push`。普通电脑原生 Linux 无此限制。仓库发布脚本在 `git add` 失败时会明确报错退出，不会静默当成无改动。
 
-因此 GitHub 历史里的每一个提交都对应一次实测编译通过、拉下来即可直接复编的状态。
+## 原生辅助组件与目录说明
 
-> **RikkaHub 工作区沙盒特别说明**：本 Agent 的 workspace proot 启用了 `--link2symlink`，会把 Git 写 loose object 时的 `link()` 模拟成特殊链接导致对象落盘报 ENOENT。在该工作区内构建时使用 `SKIP_PUBLISH=1 bash build.sh`（或照常让它尝试、失败后不产生提交），并在确认 `BUILD SUCCESS` 后立刻到**原生 chroot / 宿主 shell**（不经过 link2symlink proot）执行 `git add -A && git commit && git push`。普通电脑上的原生 Linux shell 没有此限制，`bash build.sh` 会自动完成「先编译成功、后一次提交并推送」。
+- `usbfd_exec.c`：guest 内连接 abstract socket，用 `recvmsg(SCM_RIGHTS)` 接收 USB fd，清除 `FD_CLOEXEC`、设置 `SNAPSCAN_USB_FD` 后 `execv` 启动 `scanimage`。静态编译后位于 rootfs 的 `/usr/bin/usbfd_exec`。
+- `pnm2img.c`：按行把 P5/P6 PNM 转为 JPEG 或 PNG，内存只占一行像素；二进制位于 rootfs 的 `/usr/bin/pnm2img`。
+- `assets/rootfs.tar.gz` 不含 4 个顶层软链接（`bin`/`lib`/`sbin`/`localtime`），由 App 解压后调用 `Os.symlink` 以 App 身份创建，彻底规避 Android `toybox tar` 的安全检查报错。
 
+## 许可与致谢
 
-## 原生辅助程序与源码说明
-
-- `usbfd_exec.c`：guest 内连接 abstract socket，用 `recvmsg(SCM_RIGHTS)` 接收 fd、清 `FD_CLOEXEC`、设置 `SNAPSCAN_USB_FD` 后 `execv` 成 `scanimage`。以 `aarch64-linux-gnu-gcc -static -O2` 静态编译，二进制已打包在 rootfs 内。
-- `pnm2img.c`：按行把 P5/P6 PNM 转成 JPEG（`libjpeg`）或 PNG（`libpng`），动态链接 rootfs 内已有的库。二进制同样已打包在 rootfs 内。
-- `assets/rootfs.tar.gz` 内含 GPLv2+ 的 SANE `libsane-snapscan`（含本项目驱动桥接补丁与上游客栈修复），仓库根目录附有 GPL 许可证文本 `LICENSE`（LICENSE 同时涵盖衍生驱动部分）。
-
-## 已实测环境
-
-- Redmi Note 12 Turbo（marble），Android 13 / MIUI 14，SELinux **严格 Enforcing**，无 Root 参与 App 运行。
-- 已验证全幅 1200 DPI A4 彩色扫描出图、扫描中途实时预览随传输进度增长、自动入相册（Pictures）与预览显示。
+- 应用内 `libsane-snapscan` 基于 SANE `snapscan` 后端（GPL-2.0+）修改，本仓库根目录附带 GPL 许可证文本 `LICENSE`；`scanimage` 同样遵循 SANE 项目许可。
+- 驱动后端与 SANE 上游 MR 亦已提交开源社区。作者：**Rxinns、【AI】Kimi**。

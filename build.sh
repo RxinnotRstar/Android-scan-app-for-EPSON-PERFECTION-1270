@@ -48,7 +48,7 @@ rm -f "$BUILD/res.zip"
 rm -rf "$BUILD/gen"; mkdir -p "$BUILD/gen"
 "$AAPT2" link -o "$BUILD/base.apk" -I "$ANDROID_JAR" \
   --manifest "$SELF/AndroidManifest.xml" "$BUILD/res.zip" --java "$BUILD/gen" \
-  --min-sdk-version 28 --target-sdk-version 34 --version-code 3 --version-name 0.3.0
+  --min-sdk-version 28 --target-sdk-version 34 --version-code 4 --version-name 1.0.0
 
 echo '[2/6] javac'
 find "$SELF/src" "$BUILD/gen" -name '*.java' | sed 's/.*/"&"/' > "$BUILD/sources.txt"
