@@ -9,6 +9,7 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.WindowInsetsController;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
@@ -23,10 +24,16 @@ public class FullScreenPreviewActivity extends Activity {
         Window w = getWindow();
         w.setBackgroundDrawableResource(android.R.color.black);
         w.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            w.setAttributes(lp);
+        }
 
         safeContainer = new FrameLayout(this);
         safeContainer.setBackgroundColor(0xFF000000);
         previewView = new PreviewView(this);
+        previewView.setCanvasBackgroundColor(0xFF000000);
         safeContainer.addView(previewView, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(safeContainer);
@@ -54,6 +61,13 @@ public class FullScreenPreviewActivity extends Activity {
     }
 
     private void applyImmersive() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController ic = getWindow().getInsetsController();
+            if (ic != null) {
+                ic.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                ic.hide(WindowInsets.Type.systemBars());
+            }
+        }
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE |

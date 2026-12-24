@@ -58,6 +58,8 @@ public class PreviewView extends View {
     private boolean maxNotified;
     private boolean fitPending = true;
     private String placeholder = "预览图片";
+    private int canvasColor = Color.WHITE;
+    public void setCanvasBackgroundColor(int c) { canvasColor = c; postInvalidate(); }
     private float lastX, lastY;
     private ZoomListener listener;
 
@@ -287,7 +289,7 @@ public class PreviewView extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        canvas.drawColor(Color.WHITE);
+        canvas.drawColor(canvasColor);
         if (originalMode) {
             if (tileBitmap != null && tileRect != null) {
                 Matrix dm = new Matrix(matrix);
