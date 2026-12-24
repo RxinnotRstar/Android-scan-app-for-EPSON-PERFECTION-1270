@@ -65,5 +65,5 @@
     <string name="fullscreen_btn_desc">全屏预览图片</string>
     <string name="fullscreen_no_image">当前没有可预览的图片</string>
     <string name="loading_fullscreen">正在加载完整原图…</string>
-    <string name="pixel_size_info">%1$d × %2$d 像素（%3$d%%）</string>
+    <string name="pixel_size_info">%1$d × %2$d 像素（预览尺寸：%3$d%%）</string>
 </resources>

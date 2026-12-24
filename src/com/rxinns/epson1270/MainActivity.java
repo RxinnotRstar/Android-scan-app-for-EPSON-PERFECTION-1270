@@ -694,8 +694,8 @@ public class MainActivity extends Activity {
         runOnUiThread(new Runnable(){ public void run(){
             RamImageCache c = RamImageCache.INSTANCE;
             if (!c.hasData()) return;
-            int w = orig ? c.fullW : c.thumbW;
-            int h = orig ? c.fullH : c.thumbH;
+            int w = c.fullW;
+            int h = c.fullH;
             int pct = orig ? 100 : (c.fullW > 0 ? Math.max(1, Math.round(100f * c.thumbW / c.fullW)) : 100);
             resultInfo.setText(getString(R.string.pixel_size_info, w, h, pct));
         }});

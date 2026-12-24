@@ -65,5 +65,5 @@
     <string name="fullscreen_btn_desc">Preview full screen</string>
     <string name="fullscreen_no_image">No image to preview</string>
     <string name="loading_fullscreen">Loading full image…</string>
-    <string name="pixel_size_info">%1$d × %2$d px (%3$d%%)</string>
+    <string name="pixel_size_info">%1$d × %2$d px (Preview size: %3$d%%)</string>
 </resources>
