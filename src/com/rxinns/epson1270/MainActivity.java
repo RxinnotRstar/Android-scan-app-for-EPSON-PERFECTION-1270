@@ -177,7 +177,7 @@ public class MainActivity extends Activity {
             final Bitmap bm = BitmapFactory.decodeByteArray(RamImageCache.INSTANCE.thumbBytes, 0, RamImageCache.INSTANCE.thumbBytes.length);
             runOnUiThread(new Runnable(){ public void run(){
                 if (bm != null) previewView.showThumbnail(bm);
-                resultInfo.setText(getString(R.string.preview_lower_info, RamImageCache.INSTANCE.fullW, RamImageCache.INSTANCE.fullH));
+                setPixelInfo(false);
                 refreshButtons();
             }});
         }}, "restore-thumb").start();
@@ -447,7 +447,7 @@ public class MainActivity extends Activity {
 
             runOnUiThread(new Runnable(){ public void run(){
                 previewView.showThumbnail(dispThumb);
-                resultInfo.setText(getString(R.string.preview_lower_info, RamImageCache.INSTANCE.fullW, RamImageCache.INSTANCE.fullH));
+                setPixelInfo(false);
             }});
             setStatus(ST_OK, getString(R.string.st_done));
         } catch (Throwable t) {
@@ -555,7 +555,7 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable(){ public void run(){
                 if (bm != null && RamImageCache.INSTANCE.hasData()) {
                     previewView.showOriginalKeepPos(bm);
-                    resultInfo.setText(getString(R.string.original_only_info, fw, fh));
+                    setPixelInfo(true);
                 }
                 switchingMode = false;
             }});
@@ -571,7 +571,7 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable(){ public void run(){
                 if (bm != null && RamImageCache.INSTANCE.hasData()) {
                     previewView.showThumbnailKeepPos(bm);
-                    resultInfo.setText(getString(R.string.preview_lower_info, RamImageCache.INSTANCE.fullW, RamImageCache.INSTANCE.fullH));
+                    setPixelInfo(false);
                 }
                 switchingMode = false;
             }});
@@ -688,6 +688,17 @@ public class MainActivity extends Activity {
             refreshButtons();
             log("deleted media rows=" + deleted);
         }}, "delete-result").start();
+    }
+
+    private void setPixelInfo(final boolean orig) {
+        runOnUiThread(new Runnable(){ public void run(){
+            RamImageCache c = RamImageCache.INSTANCE;
+            if (!c.hasData()) return;
+            int w = orig ? c.fullW : c.thumbW;
+            int h = orig ? c.fullH : c.thumbH;
+            int pct = orig ? 100 : (c.fullW > 0 ? Math.max(1, Math.round(100f * c.thumbW / c.fullW)) : 100);
+            resultInfo.setText(getString(R.string.pixel_size_info, w, h, pct));
+        }});
     }
 
     private void setResultEmpty() { runOnUiThread(new Runnable(){ public void run(){ resultInfo.setText(""); }}); }

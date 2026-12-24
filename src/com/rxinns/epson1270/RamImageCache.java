@@ -13,6 +13,7 @@ public final class RamImageCache {
     public byte[] thumbBytes;      // compressed small JPEG thumbnail
     public byte[] originalBytes;   // compressed full-resolution saved master
     public int fullW, fullH;
+    public int thumbW, thumbH;
     public String ext = "jpg";
     public String primaryUri;
     public boolean deletedUiState;
@@ -23,6 +24,12 @@ public final class RamImageCache {
         this.thumbBytes = thumb;
         this.originalBytes = orig;
         this.fullW = w; this.fullH = h;
+        try {
+            android.graphics.BitmapFactory.Options bo = new android.graphics.BitmapFactory.Options();
+            bo.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeByteArray(thumb, 0, thumb.length, bo);
+            this.thumbW = bo.outWidth; this.thumbH = bo.outHeight;
+        } catch (Exception ignored) { this.thumbW = 0; this.thumbH = 0; }
         this.ext = ext; this.mime = mime;
         this.savedUris.clear();
         this.primaryUri = firstUri;
