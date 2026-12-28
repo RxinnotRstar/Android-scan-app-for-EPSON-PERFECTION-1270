@@ -96,33 +96,33 @@ public class FullScreenPreviewActivity extends Activity {
         final RamImageCache c = RamImageCache.INSTANCE;
         // Back-exit toast appears immediately on entering full screen.
         Toast.makeText(this, getString(R.string.fullscreen_back_hint), Toast.LENGTH_LONG).show();
-        if (!c.hasData()) {
+        final java.io.File master = c.masterFile();
+        if (!c.hasData() || master == null) {
             loadingView.setVisibility(View.GONE);
             previewView.showPlaceholder(getString(R.string.fullscreen_no_image));
             return;
         }
-        final byte[] origBytes = c.originalBytes;
         loadingView.setVisibility(View.VISIBLE);
+        previewView.setSmoothMode(true);
         new Thread(new Runnable(){ public void run(){
-            // Decode the WHOLE image from the original master (never a cropped region), memory bounded.
-            Bitmap full = decodeFullOverview(origBytes, 2600);
+            Bitmap full = decodeFileOverview(master, 3600, 15000000L);
             runOnUiThread(new Runnable(){ public void run(){
                 if (destroyed) { if (full != null) full.recycle(); return; }
                 loadingView.setVisibility(View.GONE);
-                if (full != null) previewView.showThumbnail(full); // full framing, fit to safe area
+                if (full != null) { previewView.showOriginalKeepPos(full); }
                 else previewView.showPlaceholder(getString(R.string.fullscreen_no_image));
             }});
         }}, "fs-full-decode").start();
     }
 
-    private static Bitmap decodeFullOverview(byte[] bytes, int maxDim) {
+    private static Bitmap decodeFileOverview(java.io.File f, int maxDim, long maxPixels) {
         try {
             BitmapFactory.Options bo = new BitmapFactory.Options(); bo.inJustDecodeBounds = true;
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bo);
+            BitmapFactory.decodeFile(f.getAbsolutePath(), bo);
             int s = 1;
-            while (bo.outWidth / s > maxDim || bo.outHeight / s > maxDim) s *= 2;
+            while ((long)(bo.outWidth / s) * (bo.outHeight / s) > maxPixels || bo.outWidth / s > maxDim || bo.outHeight / s > maxDim) s *= 2;
             BitmapFactory.Options o = new BitmapFactory.Options(); o.inSampleSize = s;
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
+            return BitmapFactory.decodeFile(f.getAbsolutePath(), o);
         } catch (Throwable t) { return null; }
     }
 

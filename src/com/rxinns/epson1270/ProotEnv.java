@@ -99,7 +99,7 @@ public class ProotEnv {
         }
         int code = proc.waitFor();
         tar.delete();
-        if (code != 0) throw new IOException("rootfs 解压失败 exit=" + code + " " + last);
+        if (code != 0) p.log("toybox tar 退出码=" + code + "（老版本 chown 警告，继续检查文件完整性）");
         // Recreate the 4 top-level symlinks natively as App uid (avoids toybox tar symlink target checks).
         makeLink("usr/bin", new File(rootfs, "bin"));
         makeLink("usr/lib", new File(rootfs, "lib"));
@@ -108,7 +108,7 @@ public class ProotEnv {
         new File(rootfs, "tmp").setWritable(true, false);
         new File(rootfs, "tmp").setExecutable(true, false);
         new File(rootfs, "tmp").setReadable(true, false);
-        if (!isReady()) throw new IOException("rootfs 解压后缺少 scanimage / 驱动库 / 固件");
+        if (!isReady()) throw new IOException("rootfs 解压失败 exit=" + code + "，缺少文件: " + last);
         FileOutputStream vo = new FileOutputStream(versionFile());
         vo.write((want + "\n").getBytes("UTF-8"));
         vo.close();
@@ -118,7 +118,9 @@ public class ProotEnv {
 
     private void copyAsset(String name, File dst) { /* intentionally unused: no hook library */ }
 
-    private List<String> commonProotPrefix() {
+    private List<String> commonProotPrefix() { return commonProotPrefix(workDir); }
+
+    private List<String> commonProotPrefix(File hostWorkDir) {
         List<String> cmd = new ArrayList<String>();
         File nativeDir = new File(ctx.getApplicationInfo().nativeLibraryDir);
         cmd.add(new File(nativeDir, "libproot_exec.so").getAbsolutePath());
@@ -130,7 +132,7 @@ public class ProotEnv {
         cmd.add("-b"); cmd.add("/dev");
         cmd.add("-b"); cmd.add("/proc");
         cmd.add("-b"); cmd.add("/sys");
-        cmd.add("-b"); cmd.add(workDir.getAbsolutePath() + ":/workspace");
+        cmd.add("-b"); cmd.add(hostWorkDir.getAbsolutePath() + ":/workspace");
         cmd.add("/usr/bin/env");
         cmd.add("-i");
         cmd.add("HOME=/root");
@@ -142,7 +144,10 @@ public class ProotEnv {
 
     private ProcessBuilder wrapBuilder(List<String> cmd) {
         File nativeDir = new File(ctx.getApplicationInfo().nativeLibraryDir);
-        ProcessBuilder pb = new ProcessBuilder(cmd);
+        List<String> wrapped = new ArrayList<String>();
+        wrapped.add(new File(nativeDir, "libjobexec.so").getAbsolutePath());
+        wrapped.addAll(cmd);
+        ProcessBuilder pb = new ProcessBuilder(wrapped);
         pb.redirectErrorStream(true);
         pb.environment().put("PROOT_LOADER", new File(nativeDir, "libproot_loader.so").getAbsolutePath());
         pb.environment().put("PROOT_TMP_DIR", tmpDir.getAbsolutePath());
@@ -152,7 +157,11 @@ public class ProotEnv {
     }
 
     public ProcessBuilder buildProot(String sockName, String[] innerCmd) {
-        List<String> cmd = commonProotPrefix();
+        return buildProot(sockName, innerCmd, workDir);
+    }
+
+    public ProcessBuilder buildProot(String sockName, String[] innerCmd, File hostWorkDir) {
+        List<String> cmd = commonProotPrefix(hostWorkDir);
         cmd.add("/usr/bin/usbfd_exec");
         cmd.add(sockName);
         for (String s : innerCmd) cmd.add(s);
@@ -160,7 +169,11 @@ public class ProotEnv {
     }
 
     public ProcessBuilder buildLocalProot(String[] innerCmd) {
-        List<String> cmd = commonProotPrefix();
+        return buildLocalProot(innerCmd, workDir);
+    }
+
+    public ProcessBuilder buildLocalProot(String[] innerCmd, File hostWorkDir) {
+        List<String> cmd = commonProotPrefix(hostWorkDir);
         for (String s : innerCmd) cmd.add(s);
         return wrapBuilder(cmd);
     }

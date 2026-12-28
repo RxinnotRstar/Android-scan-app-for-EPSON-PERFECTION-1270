@@ -42,13 +42,25 @@ cp "$BT/zipalign" "$TOOLTMP/zipalign" && chmod 755 "$TOOLTMP/zipalign"
 ZIPALIGN="$TOOLTMP/zipalign"
 [ -x "$AAPT2" ] || AAPT2="$BT/aapt2"
 
-echo '[1/6] aapt2 compile + link'
+echo '[0/6] build libusbfd.so (JNI sendmsg)'
+NDK_DIR="$SDK/ndk/28.2.13676358"
+PREB="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64"
+SYSROOT="$PREB/sysroot"
+BUILTINS=$(find "$PREB" -name "libclang_rt.builtins-aarch64-android.a" | head -1)
+clang --target=aarch64-linux-android24 --sysroot="$SYSROOT" \
+  -shared -fPIC -O2 -nodefaultlibs -fuse-ld=/usr/bin/ld.lld \
+  "$SELF/usbfd_jni.c" "$BUILTINS" \
+  -L"$SYSROOT/usr/lib/aarch64-linux-android/24" -lc \
+  -o "$SELF/jniLibs/arm64-v8a/libusbfd.so"
+clang --target=aarch64-linux-android21 -nostdlib -static -fuse-ld=/usr/bin/ld.lld -Wl,-e,_start -Wl,--build-id=none -O2 "$SELF/jobexec.c" -o "$SELF/jniLibs/arm64-v8a/libjobexec.so"
+
+echo '[1/6] aapt2 compile + link' 
 rm -f "$BUILD/res.zip"
 "$AAPT2" compile --dir "$SELF/res" -o "$BUILD/res.zip"
 rm -rf "$BUILD/gen"; mkdir -p "$BUILD/gen"
 "$AAPT2" link -o "$BUILD/base.apk" -I "$ANDROID_JAR" \
   --manifest "$SELF/AndroidManifest.xml" "$BUILD/res.zip" --java "$BUILD/gen" \
-  --min-sdk-version 28 --target-sdk-version 34 --version-code 4 --version-name 1.0.0
+  --min-sdk-version 26 --target-sdk-version 34 --version-code 7 --version-name 2.2
 
 echo '[2/6] javac'
 find "$SELF/src" "$BUILD/gen" -name '*.java' | sed 's/.*/"&"/' > "$BUILD/sources.txt"
@@ -59,7 +71,7 @@ javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options \
 echo '[3/6] d8'
 rm -rf "$BUILD/dex"; mkdir -p "$BUILD/dex"
 (cd "$BUILD" && find classes -name '*.class') > "$BUILD/classlist.txt"
-(cd "$BUILD" && bash "$BT/d8" --lib "$ANDROID_JAR" --min-api 28 --output "$BUILD/dex" @"$BUILD/classlist.txt")
+(cd "$BUILD" && bash "$BT/d8" --lib "$ANDROID_JAR" --min-api 26 --output "$BUILD/dex" @"$BUILD/classlist.txt")
 
 echo '[4/6] package + zipalign'
 UNSIGNED="$BUILD/unsigned.apk"
@@ -98,7 +110,7 @@ fi
 
 OUT="$SELF/dist/SCAN APP FOR EPSON PERF 1270.apk"
 bash "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$KA" \
-  --ks-pass "pass:$SP" --key-pass "pass:$KP" --out "$OUT" "$ALIGNED"
+  --ks-pass "pass:$SP" --key-pass "pass:$KP" --v2-signing-enabled true --v3-signing-enabled false --out "$OUT" "$ALIGNED"
 bash "$BT/apksigner" verify "$OUT"
 
 echo '[6/6] verify APK contents'

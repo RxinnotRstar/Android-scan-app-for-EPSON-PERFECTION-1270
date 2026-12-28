@@ -29,6 +29,8 @@ public class PreviewView extends View {
     private static final float MAX_ORIG_REL = 64.0f;
 
     private final Paint nearestPaint = new Paint();
+    private final Paint smoothPaint = new Paint();
+    private volatile boolean smoothMode = false;
     private final Paint hintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint layoutPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Matrix matrix = new Matrix();
@@ -51,6 +53,9 @@ public class PreviewView extends View {
         super(ctx, attrs);
         nearestPaint.setFilterBitmap(false); // strict nearest neighbor
         nearestPaint.setDither(false);
+        smoothPaint.setFilterBitmap(true);
+        smoothPaint.setDither(true);
+        smoothPaint.setAntiAlias(true);
         hintPaint.setColor(0xFFC2C9D1);
         hintPaint.setTextSize(14 * getResources().getDisplayMetrics().scaledDensity);
         hintPaint.setTextAlign(Paint.Align.CENTER);
@@ -193,6 +198,8 @@ public class PreviewView extends View {
         if (old != null && old != b) old.recycle();
     }
 
+    public void setSmoothMode(boolean v) { smoothMode = v; }
+
     public void showThumbnailKeepPos(Bitmap b) { swapPreservingPosition(b, false); }
 
     public void showOriginalKeepPos(Bitmap b) { swapPreservingPosition(b, true); }
@@ -217,7 +224,7 @@ public class PreviewView extends View {
         super.onDraw(canvas);
         canvas.drawColor(canvasColor);
         if (bitmap != null) {
-            canvas.drawBitmap(bitmap, matrix, nearestPaint);
+            canvas.drawBitmap(bitmap, matrix, smoothMode ? smoothPaint : nearestPaint);
             return;
         }
         String s = placeholder;

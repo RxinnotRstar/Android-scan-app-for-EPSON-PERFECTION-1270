@@ -4,8 +4,8 @@
 
 - **作者**：Rxinns、【AI】Kimi
 - **包名**：`com.rxinns.epson1270`
-- **当前正式版本**：`v1.0.0`（`versionName 1.0.0` / `versionCode 4`）
-- **运行要求**：Android 9（API 28）及以上，支持 USB Host 的设备，Epson Perfection 1270 扫描仪。已在 Android 13（MIUI 14）真机上以 **SELinux 严格 Enforcing** 验证。
+- **当前正式版本**：`v2.2.0`（`versionName 2.2` / `versionCode 7`）
+- **运行要求**：Android 8.0（API 26）及以上，支持 USB Host 的设备（64 位 arm64-v8a 系统），Epson Perfection 1270 扫描仪。已在 Android 13（MIUI 14）和 Android 8.1（API 27，小米平板 4）真机实测通过。
 
 ## 直接下载安装
 
@@ -29,7 +29,7 @@
 
 ### 3. 省内存的高低清切换
 
-- **RAM 中只常驻压缩数据**：内存缓存保存两份**压缩字节数组**（压缩缩略图 + 压缩全尺寸原图），不常驻两张未解压的超大 Bitmap。
+- **流式存图与原图落盘缓存**：存相册与重存全程使用文件流写入，不再把数百 MB 的大图一次性读成字节数组；RAM 只常驻压缩缩略图，全尺寸原图以文件形式缓存于私有目录，全幅 1200 DPI PNG 不触发 OOM。
 - 下方尺寸栏固定显示**原图真实宽高**，格式为 `原图宽 × 原图高 像素（预览尺寸：xx%）`：百分比是缩略图相对原图的线性尺寸比例，切到原图后显示 `100%`。
 - 缩略图放大超过上限（4 倍适应倍率）后，后台从压缩原图主数据解码完整全幅原图（限制最大像素量保护低内存设备），替换时保持屏幕中心在图中的相对坐标和缩放比例，画面中心不跳动；原图缩回最小倍率时自动切回缓存缩略图。
 
@@ -98,6 +98,14 @@ dist/SCAN APP FOR EPSON PERF 1270.apk
 - 编译任一步失败都会立即中止，不会执行 `git commit` 或 `git push`。
 - 成功构建后，脚本把当前所有源码改动合并成一次提交推送。可用 `BUILD_COMMIT_MSG="提交说明"` 指定信息，或在普通本机测试时用 `SKIP_PUBLISH=1 bash build.sh` 仅编译不上传。
 - **RikkaHub Agent 工作区特别提示**：该 Agent 的 proot 带 `--link2symlink`，会导致工作区 proot 内的 Git 写 loose object 失败。在此环境下用 `SKIP_PUBLISH=1 bash build.sh` 跑完确认 `BUILD SUCCESS` 后，立即在**原生 chroot 或宿主 shell**（不经过 link2symlink proot）执行 `git add -A && git commit && git push`。普通电脑原生 Linux 无此限制。仓库发布脚本在 `git add` 失败时会明确报错退出，不会静默当成无改动。
+
+## 稳定性与低版本适配（v2.2.0）
+
+- **支持 Android 8.0 / 8.1（API 26/27）**：最低支持版本由 Android 12 降至 Android 8.0（覆盖 Android 8.1）。USB fd 传递改由 JNI 原生 `sendmsg`（SCM_RIGHTS）完成，替代 Android 12 才有的 `Os.sendmsg`；相册写入针对 API 29 以下分支处理并提前申请存储权限；签名启用 v2 方案。
+- **单任务状态机与进程组治理**：所有扫描由独立进程组包装器（纯 syscall 静态编译）启动；取消时先发 SIGINT 让 scanimage 优雅取消、超时强杀整个进程组，再自动执行 USB 总线复位与重连。每次任务使用独立工作目录，杜绝并发踩踏。
+- **中断保护**：扫描中切换中英文或配置变化不再丢失后台任务，界面自动挂回；App 启动自动清理上次异常退出遗留的孤儿进程与临时目录。
+- **提前结束并保留已扫图像**：长度设长时可扫到目标位置直接按「停止」，已获取的像素会自动裁齐行数、拼成标准完整图并以 `SCAN-PART-` 文件名保存到相册。
+- **原生编译组件**：`libusbfd.so`（JNI 发 fd / 进程组信号 / USB 复位）与 `libjobexec.so`（进程组启动包装器）均由 `build.sh` 用 NDK sysroot 自动交叉编译。
 
 ## 原生辅助组件与目录说明
 

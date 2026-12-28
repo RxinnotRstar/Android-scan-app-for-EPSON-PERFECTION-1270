@@ -5,16 +5,13 @@ import android.net.LocalSocket;
 import android.net.LocalSocketAddress;
 import android.os.ParcelFileDescriptor;
 import android.system.Os;
-import android.system.StructCmsghdr;
-import android.system.StructMsghdr;
 
 import java.io.FileDescriptor;
-import java.lang.reflect.Field;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 
 /** Serves one UsbManager-owned fd per Unix-socket connection via SCM_RIGHTS (official cross-process fd passing). */
 public class UsbFdServer {
+    static { System.loadLibrary("usbfd"); }
+    private static native boolean nativeSendFd(FileDescriptor sockFd, int usbFd);
     public interface Log { void log(String s); }
 
     private static LocalSocket keepAlive;
@@ -43,13 +40,8 @@ public class UsbFdServer {
             try {
                 cfd = Os.accept(listenFd, null);
                 int realFd = conn.getFileDescriptor();
-                byte[] payload = new byte[]{(byte) '1'};
-                byte[] fdBytes = ByteBuffer.allocate(4).order(ByteOrder.nativeOrder()).putInt(realFd).array();
-                StructCmsghdr cmsg = new StructCmsghdr(1, 1, fdBytes); // SOL_SOCKET, SCM_RIGHTS
-                StructMsghdr msg = new StructMsghdr(null, new ByteBuffer[]{ByteBuffer.wrap(payload)},
-                        new StructCmsghdr[]{cmsg}, 0);
-                Os.sendmsg(cfd, msg, 0);
-                logger.log("SCM_RIGHTS 已向 guest 发送 USB fd（原 fd=" + realFd + "）");
+                boolean ok = nativeSendFd(cfd, realFd);
+                logger.log((ok ? "已通过 JNI 向 guest 发送 USB fd" : "JNI 发送 USB fd 失败") + "（原 fd=" + realFd + "）");
             } catch (Throwable t) {
                 if (running) logger.log("USB fd socket 异常: " + t);
             } finally {
@@ -60,7 +52,7 @@ public class UsbFdServer {
 
     public void stop() {
         running = false;
-        try { Os.close(listenFd); } catch (Exception ignored) {}
+        try { server.close(); } catch (Exception ignored) {}
         if (keepAlive == server) keepAlive = null;
     }
 }
